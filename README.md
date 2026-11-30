@@ -16,6 +16,16 @@ Supports both single-crate projects and Cargo workspaces.
     version-level: patch
 ```
 
+## Customer setup
+
+This action pushes its version commit and tag as the **P6M Ybor GitHub App** (`p6m-ybor[bot]`).
+If the repository uses GitHub Rulesets that require pull requests or block direct pushes,
+add the app as a bypass entity first, or the push is rejected:
+
+- [Allow P6M Ybor Automation Through Rulesets](https://developer.p6m.dev/docs/setup/scm/github/p6m-ybor-ruleset-bypass)
+
+The calling workflow also needs `id-token: write` so the action can exchange its OIDC token for the app credential.
+
 ## Inputs
 
 | Input | Description | Required | Default |
