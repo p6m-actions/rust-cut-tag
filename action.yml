@@ -38,7 +38,8 @@ outputs:
     description: "The created git tag"
     value: ${{ steps.bump-version.outputs.tag }}
 
-# Define the runs configuration
+# Define the runs configuration. The bash step runs scripts/cut-tag.sh, which reads the inputs
+# from the INPUT_* environment variables; see docs/design/versioning.md and publishing.md.
 runs:
   using: "composite"
   steps:
@@ -55,83 +56,13 @@ runs:
       id: bump-version
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: |
-        set -e
-
-        # Validate version-level input
-        VERSION_LEVEL="${{ inputs.version-level }}"
-        if [[ ! "$VERSION_LEVEL" =~ ^(patch|minor|major)$ ]]; then
-          echo "Error: version-level must be 'patch', 'minor', or 'major'"
-          exit 1
-        fi
-
-        # Build cargo release command
-        CMD="cargo release version $VERSION_LEVEL --execute --no-confirm"
-
-        # Add workspace flag if enabled
-        if [[ "${{ inputs.workspace }}" == "true" ]]; then
-          CMD="$CMD --workspace"
-        fi
-
-        # Note: cargo release version only bumps versions in Cargo.toml files.
-        # It does NOT commit, tag, or push - we handle those steps manually below.
-
-        echo "Executing: $CMD"
-        $CMD
-
-        # Get the new version using cargo metadata (handles workspace inheritance properly)
-        NEW_VERSION=$(cargo metadata --format-version 1 --no-deps 2>/dev/null | jq -r '.packages[0].version' || true)
-
-        # Fallback: try parsing workspace.package.version from root Cargo.toml
-        if [[ -z "$NEW_VERSION" || "$NEW_VERSION" == "null" ]]; then
-          NEW_VERSION=$(grep -A1 '\[workspace\.package\]' Cargo.toml | grep -E '^\s*version\s*=' | sed 's/.*=\s*"\([^"]*\)".*/\1/' || true)
-        fi
-
-        # Fallback: try package.version from root Cargo.toml
-        if [[ -z "$NEW_VERSION" ]]; then
-          NEW_VERSION=$(grep -A10 '^\[package\]' Cargo.toml | grep -E '^\s*version\s*=' | head -1 | sed 's/.*=\s*"\([^"]*\)".*/\1/' || true)
-        fi
-
-        if [[ -z "$NEW_VERSION" ]]; then
-          echo "Error: Could not determine version from Cargo.toml"
-          exit 1
-        fi
-
-        echo "New version: $NEW_VERSION"
-        TAG="v$NEW_VERSION"
-        echo "Tag: $TAG"
-
-        echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
-        echo "tag=$TAG" >> $GITHUB_OUTPUT
-
-        # Commit version changes (cargo release version only modifies files, doesn't commit)
-        if [[ "${{ inputs.commit-changes }}" == "true" ]]; then
-          COMMIT_MESSAGE="${{ inputs.commit-message }}"
-          COMMIT_MESSAGE="${COMMIT_MESSAGE//\{version\}/$NEW_VERSION}"
-
-          git add -A
-          git commit -m "$COMMIT_MESSAGE" || echo "No changes to commit"
-        fi
-
-        # Create annotated tag
-        git tag -a "$TAG" -m "Release $TAG"
-        echo "Created tag: $TAG"
-
-        # Push commit and tag to remote
-        if [[ "${{ inputs.skip-push }}" != "true" ]]; then
-          echo "Pushing changes to remote..."
-
-          if [[ "${{ inputs.commit-changes }}" == "true" ]]; then
-            # Use --force-with-lease for safety - fails if someone else pushed
-            git push origin HEAD --force-with-lease
-            echo "Pushed commit to origin"
-          fi
-
-          git push origin "$TAG"
-          echo "Pushed tag $TAG to origin"
-        else
-          echo "Skipping push (skip-push=true)"
-        fi
+      env:
+        INPUT_VERSION_LEVEL: ${{ inputs.version-level }}
+        INPUT_WORKSPACE: ${{ inputs.workspace }}
+        INPUT_COMMIT_CHANGES: ${{ inputs.commit-changes }}
+        INPUT_COMMIT_MESSAGE: ${{ inputs.commit-message }}
+        INPUT_SKIP_PUSH: ${{ inputs.skip-push }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/cut-tag.sh"
 
 # Define the branding for the action in the GitHub Marketplace
 branding:

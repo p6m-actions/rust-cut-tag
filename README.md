@@ -111,3 +111,36 @@ jobs:
 5. Commits the changed files with the configured commit message (when `commit-changes: true`).
 6. Creates an **annotated** git tag (`v<version>`).
 7. Pushes the commit (using `--force-with-lease`) and the tag to the remote (unless `skip-push: true`).
+
+## Design
+
+The action's behavior is specified in two design documents:
+
+- [Versioning](docs/design/versioning.md): the `cargo release` command it runs and which version
+  it releases.
+- [Publishing](docs/design/publishing.md): what it commits and tags, and how the release reaches
+  the remote.
+
+Where this README and the design documents disagree, the design documents are the specification.
+
+## Development
+
+The action's logic is `scripts/cut-tag.sh`. Its proofs in `proofs/` run it with a fake `cargo` on
+`PATH` against local bare repositories, using [Prova](https://github.com/prova-rs/prova), so
+nothing is installed and nothing reaches GitHub.
+
+Each normative statement in the design documents carries a `<!-- claim: id -->` anchor, and each
+proof names the claims it proves with `covers`. The design documents are declared as Prova's spec
+source in `.prova/prova.toml`, which links the documents, the claims, and the proofs into one chain.
+
+From the repository root, use the following commands:
+
+- Run the proofs: `prova`
+- List claims that no proof covers: `prova owed`
+- List proofs that no claim backs: `prova specs backfill`
+
+The fallbacks that read `Cargo.toml` use GNU `sed`, as the ubuntu runners have; on macOS their
+proofs skip locally and run in CI.
+
+When you change the action's behavior, update the design document first, then the proof that
+covers the claim, then the script. The `Proofs` workflow runs the proofs on every pull request.
